@@ -1,0 +1,17 @@
+services:
+  html2mp4:
+    build: .
+    container_name: html2mp4
+    restart: unless-stopped
+    shm_size: "1gb"
+    ports:
+      - "${HTML2MP4_PORT:-8080}:8080"
+    environment:
+      - HTML2MP4_API_KEY=${HTML2MP4_API_KEY:-}
+      - HTML2MP4_WORKER_TOKEN=${HTML2MP4_WORKER_TOKEN:-}
+      - HTML2MP4_LOCAL_WORKER=${HTML2MP4_LOCAL_WORKER:-1}
+      - HTML2MP4_LOCAL_GPU=${HTML2MP4_LOCAL_GPU:-0}
+      - HTML2MP4_PUBLIC_BASE_URL=${HTML2MP4_PUBLIC_BASE_URL:-}
+      - HTML2MP4_MAX_DURATION_SEC=${HTML2MP4_MAX_DURATION_SEC:-120}
+    volumes:
+      - ./data:/app/data

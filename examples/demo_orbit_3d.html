@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>Html2MP4 Deterministic Demo</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0B0C0F; }
+    canvas { display: block; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+  <script>
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    function renderAt(t) {
+      const w = canvas.width, h = canvas.height;
+      const cx = w / 2, cy = h / 2;
+      ctx.fillStyle = '#0B0C0F';
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle radial glow
+      const g = ctx.createRadialGradient(cx, cy, 20, cx, cy, Math.min(w, h) * 0.48);
+      g.addColorStop(0, 'rgba(232,74,39,0.20)');
+      g.addColorStop(1, 'rgba(11,12,15,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      // Orbital rings
+      for (let ring = 0; ring < 3; ring++) {
+        const rx = 140 + ring * 75;
+        const ry = rx * 0.45;
+        ctx.strokeStyle = 'rgba(242,239,233,0.14)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, ring * 0.45 + t * 0.25, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const ang = t * (1.8 - ring * 0.35) + ring * 2.1;
+        const rot = ring * 0.45 + t * 0.25;
+        const lx = Math.cos(ang) * rx;
+        const ly = Math.sin(ang) * ry;
+        const px = cx + lx * Math.cos(rot) - ly * Math.sin(rot);
+        const py = cy + lx * Math.sin(rot) + ly * Math.cos(rot);
+
+        ctx.fillStyle = ring === 0 ? '#E84A27' : '#E6B84C';
+        ctx.beginPath();
+        ctx.arc(px, py, 7 - ring, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = '#F2EFE9';
+      ctx.font = '700 44px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('HTML2MP4 ENGINE', cx, cy - 12);
+
+      ctx.fillStyle = '#E6B84C';
+      ctx.font = '600 20px monospace';
+      ctx.fillText(`DETERMINISTIC FRAME · t = ${t.toFixed(3)}s`, cx, cy + 32);
+    }
+
+    window.__HTML2MP4_SEEK__ = renderAt;
+    function loop(ms) {
+      renderAt(ms / 1000);
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

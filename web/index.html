@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Html2MP4 · Deterministic HTML5 to MP4 Studio</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root {
+      --bg: #0B0C0F;
+      --surface: #13151B;
+      --ink: #F2EFE9;
+      --muted: #96928A;
+      --hairline: rgba(242, 239, 233, 0.10);
+      --accent: #E84A27;
+      --amber: #E6B84C;
+    }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    }
+    .panel {
+      border: 1px solid var(--hairline);
+      background: linear-gradient(180deg, rgba(24,27,34,0.82), rgba(16,18,23,0.94));
+    }
+    .chip {
+      border: 1px solid var(--hairline);
+      background: rgba(242,239,233,0.03);
+      color: var(--muted);
+      transition: all 0.18s ease;
+    }
+    .chip.active {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <header class="border-b border-[rgba(242,239,233,0.09)] bg-[#0B0C0F]/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-5 h-14 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="w-2.5 h-2.5 rounded-full bg-[#E84A27] shadow-[0_0_12px_rgba(232,74,39,0.8)]"></span>
+        <span class="font-bold tracking-tight text-base">Html2MP4</span>
+        <span class="text-xs font-mono text-[#96928A]">/ Oracle VPS Deterministic Studio</span>
+      </div>
+      <div class="flex items-center gap-3 text-xs font-mono text-[#96928A]">
+        <span>MCP: <code class="text-[#E6B84C]">POST /mcp</code></span>
+        <span id="health-pill" class="px-2.5 py-1 rounded-full border border-emerald-500/40 text-emerald-400">CHECKING...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-5 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- Left: Render Composer -->
+    <section class="lg:col-span-7 panel rounded-2xl p-5 space-y-5">
+      <div class="flex items-center justify-between">
+        <h1 class="text-lg font-semibold">新建渲染任务</h1>
+        <div class="flex gap-1.5">
+          <button id="mode-html-btn" type="button" class="chip active px-3 py-1 rounded-lg text-xs">粘贴 / 上传 HTML</button>
+          <button id="mode-url-btn" type="button" class="chip px-3 py-1 rounded-lg text-xs">公开 URL</button>
+        </div>
+      </div>
+
+      <div id="html-input-wrap" class="space-y-2">
+        <div class="flex items-center justify-between text-xs text-[#96928A]">
+          <span>HTML5 / Canvas / Three.js 源码（支持 <code class="text-[#F2EFE9]">window.__HTML2MP4_SEEK__(t)</code>）</span>
+          <label class="cursor-pointer text-[#E6B84C] hover:underline">
+            导入 .html 文件
+            <input id="html-file-input" type="file" accept=".html,.htm" class="hidden" />
+          </label>
+        </div>
+        <textarea id="html-code" rows="9" class="w-full rounded-xl bg-[#0A0B0E] border border-[rgba(242,239,233,0.14)] p-3 font-mono text-xs text-[#F2EFE9] focus:outline-none focus:border-[#E84A27]"></textarea>
+      </div>
+
+      <div id="url-input-wrap" class="hidden space-y-2">
+        <label class="block text-xs text-[#96928A]">公开网页 URL（内置 SSRF 防护，拒绝内网地址）</label>
+        <input id="url-input" type="url" placeholder="https://example.com/animation.html" class="w-full rounded-xl bg-[#0A0B0E] border border-[rgba(242,239,233,0.14)] px-3 py-2.5 text-sm text-[#F2EFE9] focus:outline-none focus:border-[#E84A27]" />
+      </div>
+
+      <!-- Optional Audio Upload -->
+      <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#0A0B0E]/80 border border-[rgba(242,239,233,0.08)]">
+        <div class="text-xs text-[#96928A]">
+          <div class="text-[#F2EFE9] font-medium">可选：附加口播 / BGM 音轨（WAV / MP3）</div>
+          <div id="audio-file-name" class="mt-0.5 font-mono text-[11px]">未选择音频（纯视频输出）</div>
+        </div>
+        <label class="px-3 py-1.5 rounded-lg border border-[rgba(242,239,233,0.18)] text-xs cursor-pointer hover:border-white">
+          选择音频
+          <input id="audio-file-input" type="file" accept="audio/*" class="hidden" />
+        </label>
+      </div>
+
+      <!-- Presets & Parameters -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div>
+          <label class="block text-[11px] font-mono text-[#96928A] mb-1">画幅预设</label>
+          <select id="preset-select" class="w-full rounded-lg bg-[#0A0B0E] border border-[rgba(242,239,233,0.14)] px-2.5 py-2 text-xs text-[#F2EFE9]">
+            <option value="1280x720">16:9 · 720p</option>
+            <option value="1920x1080">16:9 · 1080p</option>
+            <option value="720x1280">9:16 · 小红书/抖音</option>
+            <option value="1080x1080">1:1 · 方形封面</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-mono text-[#96928A] mb-1">帧率 FPS</label>
+          <select id="fps-select" class="w-full rounded-lg bg-[#0A0B0E] border border-[rgba(242,239,233,0.14)] px-2.5 py-2 text-xs text-[#F2EFE9]">
+            <option value="30">30 fps</option>
+            <option value="60">60 fps</option>
+            <option value="24">24 fps 电影</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-mono text-[#96928A] mb-1">时长（秒）</label>
+          <input id="duration-input" type="number" step="0.5" min="0.5" max="120" value="4" class="w-full rounded-lg bg-[#0A0B0E] border border-[rgba(242,239,233,0.14)] px-2.5 py-2 text-xs font-mono text-[#F2EFE9]" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-mono text-[#96928A] mb-1">算力队列</label>
+          <select id="gpu-select" class="w-full rounded-lg bg-[#0A0B0E] border border-[rgba(242,239,233,0.14)] px-2.5 py-2 text-xs text-[#F2EFE9]">
+            <option value="0">本机 CPU/SwiftShader</option>
+            <option value="1">GPU Worker 队列</option>
+          </select>
+        </div>
+      </div>
+
+      <button id="submit-btn" type="button" class="w-full py-3 rounded-xl bg-[#E84A27] hover:bg-[#d63f1e] text-[#F2EFE9] font-semibold text-sm tracking-wide transition shadow-[0_8px_24px_rgba(232,74,39,0.35)]">
+        开始确定性逐帧渲染 MP4
+      </button>
+    </section>
+
+    <!-- Right: Live Preview & Job Queue -->
+    <section class="lg:col-span-5 space-y-5">
+      <div class="panel rounded-2xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold">成片预览</h2>
+          <span id="active-status" class="text-xs font-mono text-[#E6B84C]">IDLE</span>
+        </div>
+
+        <div class="w-full h-1.5 rounded-full bg-[#0A0B0E] overflow-hidden">
+          <div id="progress-bar" class="h-full bg-[#E84A27] transition-all duration-200" style="width:0%"></div>
+        </div>
+
+        <div class="aspect-video rounded-xl bg-[#07080B] border border-[rgba(242,239,233,0.08)] flex items-center justify-center overflow-hidden">
+          <video id="preview-video" controls class="hidden w-full h-full object-contain"></video>
+          <span id="preview-placeholder" class="text-xs font-mono text-[#66635D]">提交任务后在此预览与下载 MP4</span>
+        </div>
+
+        <a id="download-link" href="#" class="hidden block w-full text-center py-2 rounded-xl bg-[#F2EFE9] text-[#0B0C0F] text-xs font-semibold">
+          下载 MP4 成片
+        </a>
+      </div>
+
+      <div class="panel rounded-2xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold">最近任务</h2>
+          <button id="refresh-jobs-btn" type="button" class="text-xs font-mono text-[#96928A] hover:text-white">刷新</button>
+        </div>
+        <div id="jobs-list" class="space-y-2 max-h-64 overflow-y-auto text-xs font-mono"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const DEFAULT_HTML = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+body{margin:0;background:#0B0C0F;overflow:hidden;display:flex;align-items:center;justify-content:center;height:100vh}
+canvas{display:block}
+</style></head><body><canvas id="c"></canvas><script>
+const c=document.getElementById('c'),x=c.getContext('2d');
+function resize(){c.width=innerWidth;c.height=innerHeight}resize();
+function draw(t){
+  const w=c.width,h=c.height;
+  x.fillStyle='#0B0C0F';x.fillRect(0,0,w,h);
+  const cx=w/2,cy=h/2;
+  for(let i=0;i<36;i++){
+    const a=i/36*Math.PI*2+t*1.2;
+    const r=120+Math.sin(t*3+i*0.5)*42;
+    x.fillStyle=i%4===0?'#E84A27':'#E6B84C';
+    x.beginPath();x.arc(cx+Math.cos(a)*r,cy+Math.sin(a)*r*0.62,6+Math.sin(t*4+i)*3,0,Math.PI*2);x.fill();
+  }
+  x.fillStyle='#F2EFE9';x.font='700 44px sans-serif';x.textAlign='center';
+  x.fillText('HTML2MP4 // '+t.toFixed(2)+'s',cx,cy+12);
+}
+window.__HTML2MP4_SEEK__=draw;
+function loop(ms){draw(ms/1000);requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+<\/script></body></html>`;
+
+    document.getElementById('html-code').value = DEFAULT_HTML;
+    let mode = 'html';
+    let selectedAudio = null;
+    let pollTimer = null;
+
+    document.getElementById('mode-html-btn').addEventListener('click', () => {
+      mode = 'html';
+      document.getElementById('mode-html-btn').classList.add('active');
+      document.getElementById('mode-url-btn').classList.remove('active');
+      document.getElementById('html-input-wrap').classList.remove('hidden');
+      document.getElementById('url-input-wrap').classList.add('hidden');
+    });
+    document.getElementById('mode-url-btn').addEventListener('click', () => {
+      mode = 'url';
+      document.getElementById('mode-url-btn').classList.add('active');
+      document.getElementById('mode-html-btn').classList.remove('active');
+      document.getElementById('html-input-wrap').classList.add('hidden');
+      document.getElementById('url-input-wrap').classList.remove('hidden');
+    });
+
+    document.getElementById('html-file-input').addEventListener('change', async (e) => {
+      const f = e.target.files[0];
+      if (f) document.getElementById('html-code').value = await f.text();
+    });
+    document.getElementById('audio-file-input').addEventListener('change', (e) => {
+      selectedAudio = e.target.files[0] || null;
+      document.getElementById('audio-file-name').textContent = selectedAudio ? selectedAudio.name : '未选择音频（纯视频输出）';
+    });
+
+    const API_BASE = window.location.pathname.replace(/\/+$/, '');
+
+    async function checkHealth() {
+      try {
+        const res = await fetch(`${API_BASE}/health`);
+        const data = await res.json();
+        const pill = document.getElementById('health-pill');
+        pill.textContent = data.chromium_exists && data.ffmpeg_exists ? `READY v${data.version}` : 'CHECK BINARIES';
+      } catch (_) {}
+    }
+
+    async function refreshJobs() {
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/renders?limit=10`);
+        const jobs = await res.json();
+        document.getElementById('jobs-list').innerHTML = jobs.map((j) => `
+          <div class="flex items-center justify-between p-2.5 rounded-lg bg-[#0A0B0E]/80 border border-[rgba(242,239,233,0.08)]">
+            <div class="truncate">
+              <span class="text-[#F2EFE9]">${j.id}</span>
+              <span class="text-[#96928A] ml-2">${j.width}×${j.height} · ${j.duration_sec}s</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="${j.status === 'DONE' ? 'text-emerald-400' : j.status === 'FAILED' ? 'text-rose-400' : 'text-[#E6B84C]'}">${j.status}</span>
+              ${j.download_url ? `<a href="${j.download_url}" class="text-[#E84A27] underline">MP4</a>` : ''}
+            </div>
+          </div>
+        `).join('') || '<div class="text-[#66635D]">暂无任务</div>';
+      } catch (_) {}
+    }
+
+    function pollJob(jobId) {
+      clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        const res = await fetch(`${API_BASE}/api/v1/renders/${jobId}`);
+        const job = await res.json();
+        const pct = Math.round((job.progress || 0) * 100);
+        document.getElementById('active-status').textContent = `${job.status} · ${pct}%`;
+        document.getElementById('progress-bar').style.width = `${pct}%`;
+        if (job.status === 'DONE') {
+          clearInterval(pollTimer);
+          const v = document.getElementById('preview-video');
+          v.src = job.download_url + '?t=' + Date.now();
+          v.classList.remove('hidden');
+          document.getElementById('preview-placeholder').classList.add('hidden');
+          const dl = document.getElementById('download-link');
+          dl.href = job.download_url;
+          dl.classList.remove('hidden');
+          refreshJobs();
+        } else if (job.status === 'FAILED') {
+          clearInterval(pollTimer);
+          document.getElementById('active-status').textContent = `FAILED: ${job.error_message || 'error'}`;
+          refreshJobs();
+        }
+      }, 600);
+    }
+
+    document.getElementById('submit-btn').addEventListener('click', async () => {
+      const [w, h] = document.getElementById('preset-select').value.split('x').map(Number);
+      const fps = Number(document.getElementById('fps-select').value);
+      const duration = Number(document.getElementById('duration-input').value);
+      const gpu = document.getElementById('gpu-select').value === '1';
+
+      document.getElementById('active-status').textContent = 'SUBMITTING...';
+      document.getElementById('progress-bar').style.width = '5%';
+
+      let res;
+      if (mode === 'html' && selectedAudio) {
+        const fd = new FormData();
+        fd.append('html_file', new Blob([document.getElementById('html-code').value], { type: 'text/html' }), 'index.html');
+        fd.append('audio_file', selectedAudio);
+        fd.append('width', String(w));
+        fd.append('height', String(h));
+        fd.append('fps', String(fps));
+        fd.append('duration_sec', String(duration));
+        fd.append('gpu_required', String(gpu));
+        res = await fetch(`${API_BASE}/api/v1/renders/upload`, { method: 'POST', body: fd });
+      } else {
+        const payload = { width: w, height: h, fps, duration_sec: duration, gpu_required: gpu };
+        if (mode === 'html') payload.html = document.getElementById('html-code').value;
+        else payload.url = document.getElementById('url-input').value;
+        res = await fetch(`${API_BASE}/api/v1/renders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      }
+
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById('active-status').textContent = `ERROR: ${data.detail || res.status}`;
+        return;
+      }
+      pollJob(data.id);
+      refreshJobs();
+    });
+
+    document.getElementById('refresh-jobs-btn').addEventListener('click', refreshJobs);
+    checkHealth();
+    refreshJobs();
+  </script>
+</body>
+</html>
